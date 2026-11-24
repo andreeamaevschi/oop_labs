@@ -1,5 +1,6 @@
 import sys
 import random
+from abc import ABC, abstractmethod
 from datetime import datetime
 from enum import Enum
 
@@ -11,9 +12,34 @@ class LogLevel(Enum):
     ERROR = 4
 
 
-class ConsoleSink:
+class Sink(ABC):
+    @abstractmethod
+    def write(self, line):
+        pass
+
+
+class ConsoleSink(Sink):
     def write(self, line):
         print(line)
+
+
+class FileSink(Sink):
+    def __init__(self, path):
+        self.path = path
+
+    def write(self, line):
+        f = open(self.path, "a")
+        f.write(line + "\n")
+        f.close()
+
+
+class MultiSink(Sink):
+    def __init__(self, sinks):
+        self.sinks = sinks
+
+    def write(self, line):
+        for s in self.sinks:
+            s.write(line)
 
 
 class Formatter:
@@ -40,12 +66,8 @@ class Formatter:
 class Logger:
     level = LogLevel.INFO
 
-    def __init__(self, name, formatter=None, sink=None):
+    def __init__(self, name, formatter, sink):
         self.__name = name
-        if formatter == None:
-            formatter = Formatter()
-        if sink == None:
-            sink = ConsoleSink()
         self.__formatter = formatter
         self.__sink = sink
 
@@ -74,7 +96,7 @@ class Logger:
 
 def test_logger():
     print("Logger tests")
-    app = Logger("App")
+    app = Logger("App", Formatter(), ConsoleSink())
     app.info("This is an info message")
     app.trace("This trace is hidden")
     Logger.set_level(LogLevel.TRACE)
@@ -82,4 +104,18 @@ def test_logger():
     Logger.set_level(LogLevel.INFO)
 
 
+def testSinks():
+    print("Sink tests")
+    formatter = Formatter("[%t] [%l] %n: %m")
+    both = MultiSink([ConsoleSink(), FileSink("app.log")])
+    logger = Logger("Main", formatter, both)
+    logger.info("Hello")
+    logger.warn("This line is on the screen and in app.log")
+    onlyFile = Logger("Quiet", formatter, FileSink("app.log"))
+    onlyFile.info("This line is only in app.log")
+    multi = MultiSink([both, FileSink("second.log")])
+    Logger("Multi", formatter, multi).info("A MultiSink inside a MultiSink")
+
+
 test_logger()
+testSinks()
