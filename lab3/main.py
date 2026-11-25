@@ -1,4 +1,5 @@
 import sys
+import json
 import random
 from abc import ABC, abstractmethod
 from datetime import datetime
@@ -42,7 +43,13 @@ class MultiSink(Sink):
             s.write(line)
 
 
-class Formatter:
+class Formatter(ABC):
+    @abstractmethod
+    def format(self, level, name, message):
+        pass
+
+
+class PatternFormatter(Formatter):
     random_messages = {
         LogLevel.TRACE: ["Checking the next step", "Still working", "Looking closer"],
         LogLevel.INFO: ["Operation completed", "Everything looks good", "Here is your result"],
@@ -50,17 +57,27 @@ class Formatter:
         LogLevel.ERROR: ["Something went wrong", "This did not work", "Please check the input"],
     }
 
-    def __init__(self, format="[%t] [%l] %n: %m"):
-        self.__format = format
+    def __init__(self, pattern="[%t] [%l] %n: %m"):
+        self.__pattern = pattern
 
     def format(self, level, name, message):
-        line = self.__format
+        line = self.__pattern
         line = line.replace("%t", datetime.now().strftime("%H:%M:%S"))
         line = line.replace("%l", level.name)
         line = line.replace("%n", name)
-        line = line.replace("%r", random.choice(Formatter.random_messages[level]))
+        line = line.replace("%r", random.choice(PatternFormatter.random_messages[level]))
         line = line.replace("%m", message)
         return line
+
+
+class JsonFormatter(Formatter):
+    def format(self, level, name, message):
+        data = {}
+        data["time"] = datetime.now().strftime("%H:%M:%S")
+        data["level"] = level.name
+        data["logger"] = name
+        data["message"] = message
+        return json.dumps(data)
 
 
 class Logger:
@@ -96,7 +113,7 @@ class Logger:
 
 def test_logger():
     print("Logger tests")
-    app = Logger("App", Formatter(), ConsoleSink())
+    app = Logger("App", PatternFormatter(), ConsoleSink())
     app.info("This is an info message")
     app.trace("This trace is hidden")
     Logger.set_level(LogLevel.TRACE)
@@ -106,7 +123,7 @@ def test_logger():
 
 def testSinks():
     print("Sink tests")
-    formatter = Formatter("[%t] [%l] %n: %m")
+    formatter = PatternFormatter("[%t] [%l] %n: %m")
     both = MultiSink([ConsoleSink(), FileSink("app.log")])
     logger = Logger("Main", formatter, both)
     logger.info("Hello")
@@ -117,5 +134,21 @@ def testSinks():
     Logger("Multi", formatter, multi).info("A MultiSink inside a MultiSink")
 
 
+def testFormatters():
+    print("Formatter tests")
+    f1 = PatternFormatter()
+    f2 = PatternFormatter("[%l] %m")
+    f3 = JsonFormatter()
+    print(f1.format(LogLevel.INFO, "Dispatcher", "Car 7 added"))
+    print(f2.format(LogLevel.ERROR, "Dispatcher", "No station for car 7"))
+    print(f3.format(LogLevel.ERROR, "Dispatcher", "No station for car 7"))
+    print(f3.format(LogLevel.WARN, "Reader", 'The message has a " inside'))
+    formatters = [f1, f2, f3]
+    for f in formatters:
+        logger = Logger("Poly", f, ConsoleSink())
+        logger.info("Same logger code, different formatter")
+
+
 test_logger()
 testSinks()
+testFormatters()
