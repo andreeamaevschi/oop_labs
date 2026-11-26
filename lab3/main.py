@@ -13,6 +13,10 @@ class LogLevel(Enum):
     ERROR = 4
 
 
+class ConfigException(Exception):
+    pass
+
+
 class Sink(ABC):
     @abstractmethod
     def write(self, line):
@@ -149,6 +153,55 @@ def testFormatters():
         logger.info("Same logger code, different formatter")
 
 
+class Config:
+    def __init__(self):
+        self.values = {}
+
+    @staticmethod
+    def load(path):
+        config = Config()
+        f = open(path)
+        lines = f.readlines()
+        f.close()
+        for line in lines:
+            line = line.strip()
+            if line == "" or line.startswith("#"):
+                continue
+            if "=" not in line:
+                raise ConfigException(f"this line has no = sign: {line}")
+            parts = line.split("=", 1)
+            config.values[parts[0].strip()] = parts[1].strip()
+        return config
+
+    def get(self, key):
+        if key in self.values:
+            return self.values[key]
+        return None
+
+    def getOr(self, key, defaultValue):
+        value = self.get(key)
+        if value == None:
+            return defaultValue
+        return value
+
+    def __getitem__(self, key):
+        return self.get(key)
+
+    def keys(self):
+        return list(self.values.keys())
+
+
+def testConfig():
+    print("Config tests")
+    config = Config.load("stations-good.conf")
+    print(config.get("log.level"))
+    print(config["log.pattern"])
+    print(config["log.nothing"])
+    print(config.getOr("log.nothing", "my default"))
+    print(config.keys())
+
+
 test_logger()
 testSinks()
 testFormatters()
+testConfig()
