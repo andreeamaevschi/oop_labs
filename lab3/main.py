@@ -85,19 +85,14 @@ class JsonFormatter(Formatter):
 
 
 class Logger:
-    level = LogLevel.INFO
-
-    def __init__(self, name, formatter, sink):
+    def __init__(self, name, formatter, sink, level=LogLevel.INFO):
         self.__name = name
         self.__formatter = formatter
         self.__sink = sink
-
-    @classmethod
-    def set_level(cls, new_level):
-        cls.level = new_level
+        self.__level = level
 
     def log(self, msg_level, message):
-        if msg_level.value < Logger.level.value:
+        if msg_level.value < self.__level.value:
             return
         line = self.__formatter.format(msg_level, self.__name, message)
         self.__sink.write(line)
@@ -120,9 +115,8 @@ def test_logger():
     app = Logger("App", PatternFormatter(), ConsoleSink())
     app.info("This is an info message")
     app.trace("This trace is hidden")
-    Logger.set_level(LogLevel.TRACE)
-    app.trace("Now the trace is printed")
-    Logger.set_level(LogLevel.INFO)
+    loud = Logger("Loud", PatternFormatter(), ConsoleSink(), LogLevel.TRACE)
+    loud.trace("This logger has its own level so the trace is printed")
 
 
 def testSinks():
@@ -201,7 +195,81 @@ def testConfig():
     print(config.keys())
 
 
+class LoggerFactory:
+    def __init__(self, config):
+        self.config = config
+        self.warnings = []
+        self.level = self.makeLevel()
+        self.formatter = self.makeFormatter()
+        self.sink = self.makeSink()
+        log = self.create("LoggerFactory")
+        for w in self.warnings:
+            log.warn(w)
+
+    def readKey(self, key, defaultValue):
+        if self.config[key] == None:
+            self.warnings.append(f"{key} is missing, using the default {defaultValue}")
+        return self.config.getOr(key, defaultValue)
+
+    def makeLevel(self):
+        name = self.readKey("log.level", "INFO")
+        for l in LogLevel:
+            if l.name == name:
+                return l
+        raise ConfigException(f"log.level = {name} is not a level, it can be TRACE, INFO, WARN or ERROR")
+
+    def makeFormatter(self):
+        kind = self.readKey("log.format", "pattern")
+        if kind == "pattern":
+            return PatternFormatter(self.readKey("log.pattern", "[%t] [%l] %n: %m"))
+        elif kind == "json":
+            return JsonFormatter()
+        raise ConfigException(f"log.format = {kind} is not a format, it can be pattern or json")
+
+    def makeSink(self):
+        names = self.readKey("log.sinks", "console").split(",")
+        sinks = []
+        for name in names:
+            name = name.strip()
+            if name == "console":
+                sinks.append(ConsoleSink())
+            elif name == "file":
+                sinks.append(FileSink(self.readKey("log.file", "app.log")))
+            else:
+                raise ConfigException(f"log.sinks has {name}, I only know console and file")
+        if len(sinks) == 1:
+            return sinks[0]
+        return MultiSink(sinks)
+
+    def create(self, name):
+        return Logger(name, self.formatter, self.sink, self.level)
+
+
+def testFactory():
+    print("LoggerFactory tests")
+    config = Config.load("stations-good.conf")
+    factory = LoggerFactory(config)
+    logger = factory.create("Dispatcher")
+    logger.info("This logger was built from the config file")
+    logger.trace("The level in the file is INFO so this is hidden")
+    bad = Config()
+    bad.values["log.level"] = "LOUD"
+    try:
+        LoggerFactory(bad)
+    except ConfigException as e:
+        print("ConfigException:", e)
+    bad.values["log.level"] = "INFO"
+    bad.values["log.sinks"] = "console, slack"
+    try:
+        LoggerFactory(bad)
+    except ConfigException as e:
+        print("ConfigException:", e)
+    empty = Config()
+    LoggerFactory(empty).create("Empty").info("All the log keys are missing but it still works")
+
+
 test_logger()
 testSinks()
 testFormatters()
 testConfig()
+testFactory()
