@@ -363,6 +363,41 @@ class LinesCarReader(CarReader):
         return cars
 
 
+class JsonCarReader(CarReader):
+    def __init__(self, path, logger):
+        self.path = path
+        self.logger = logger
+        self.total = 0
+        self.rejected = 0
+
+    def parse(self, item):
+        id = item.get("id")
+        for key in ["type", "passengers", "isDining", "consumption"]:
+            if key not in item:
+                raise InvalidCarException(f"car {id}: the field {key} is missing")
+        if type(item["isDining"]) != bool:
+            raise InvalidCarException(f"car {id}: isDining must be true or false, not {item['isDining']}")
+        if type(item["consumption"]) != int:
+            raise InvalidCarException(f"car {id}: consumption {item['consumption']} is not a number")
+        return makeCar(id, item["type"], item["passengers"], item["isDining"], item["consumption"])
+
+    def readAll(self):
+        cars = []
+        f = open(self.path)
+        data = json.load(f)
+        f.close()
+        for item in data:
+            self.total = self.total + 1
+            try:
+                car = self.parse(item)
+                cars.append(car)
+                self.logger.trace(f"Read {car}")
+            except InvalidCarException as e:
+                self.rejected = self.rejected + 1
+                self.logger.error(f"Car rejected, {e}")
+        return cars
+
+
 def makeTestLogger(name):
     return Logger(name, PatternFormatter("[%l] %n: %m"), ConsoleSink(), LogLevel.TRACE)
 
@@ -370,6 +405,9 @@ def makeTestLogger(name):
 def testReaders():
     print("Reader tests")
     reader = LinesCarReader("cars.txt", makeTestLogger("Reader"))
+    cars = reader.readAll()
+    print("total", reader.total, "good", len(cars), "rejected", reader.rejected)
+    reader = JsonCarReader("cars.json", makeTestLogger("JsonReader"))
     cars = reader.readAll()
     print("total", reader.total, "good", len(cars), "rejected", reader.rejected)
 
