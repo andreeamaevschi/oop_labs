@@ -4,6 +4,7 @@ import random
 from abc import ABC, abstractmethod
 from datetime import datetime
 from enum import Enum
+from typing import Generic, TypeVar
 
 
 class LogLevel(Enum):
@@ -412,5 +413,139 @@ def testReaders():
     print("total", reader.total, "good", len(cars), "rejected", reader.rejected)
 
 
-testFactory()
+T = TypeVar("T")
+
+
+class QueueFullException(Exception):
+    pass
+
+
+class QueueEmptyException(Exception):
+    pass
+
+
+class Queue(ABC, Generic[T]):
+    @abstractmethod
+    def enqueue(self, item: T):
+        pass
+
+    @abstractmethod
+    def dequeue(self) -> T:
+        pass
+
+    @abstractmethod
+    def size(self) -> int:
+        pass
+
+    @abstractmethod
+    def isEmpty(self) -> bool:
+        pass
+
+    def isFull(self) -> bool:
+        return False
+
+
+class CircularQueue(Queue[T]):
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.items = [None] * capacity
+        self.head = 0
+        self.count = 0
+
+    def enqueue(self, item: T):
+        if self.isFull():
+            raise QueueFullException(f"the queue is full, capacity is {self.capacity}")
+        tail = (self.head + self.count) % self.capacity
+        self.items[tail] = item
+        self.count = self.count + 1
+
+    def dequeue(self) -> T:
+        if self.isEmpty():
+            raise QueueEmptyException("the queue is empty")
+        item = self.items[self.head]
+        self.items[self.head] = None
+        self.head = (self.head + 1) % self.capacity
+        self.count = self.count - 1
+        return item
+
+    def size(self) -> int:
+        return self.count
+
+    def isEmpty(self) -> bool:
+        return self.count == 0
+
+    def isFull(self) -> bool:
+        return self.count == self.capacity
+
+
+class Node:
+    def __init__(self, value):
+        self.value = value
+        self.next = None
+
+
+class LinkedQueue(Queue[T]):
+    def __init__(self):
+        self.first = None
+        self.last = None
+        self.count = 0
+
+    def enqueue(self, item: T):
+        node = Node(item)
+        if self.last == None:
+            self.first = node
+        else:
+            self.last.next = node
+        self.last = node
+        self.count = self.count + 1
+
+    def dequeue(self) -> T:
+        if self.first == None:
+            raise QueueEmptyException("the queue is empty")
+        node = self.first
+        self.first = node.next
+        if self.first == None:
+            self.last = None
+        self.count = self.count - 1
+        return node.value
+
+    def size(self) -> int:
+        return self.count
+
+    def isEmpty(self) -> bool:
+        return self.count == 0
+
+
+def testOneQueue(q, items):
+    for item in items:
+        q.enqueue(item)
+    print("size", q.size(), "full", q.isFull())
+    out = []
+    while q.isEmpty() == False:
+        out.append(q.dequeue())
+    print(out)
+
+
+def testQueues():
+    print("Queue tests")
+    numbers: Queue[int] = CircularQueue(3)
+    testOneQueue(numbers, [1, 2, 3])
+    numbers.enqueue(4)
+    numbers.enqueue(5)
+    print(numbers.dequeue())
+    numbers.enqueue(6)
+    numbers.enqueue(7)
+    try:
+        numbers.enqueue(8)
+    except QueueFullException as e:
+        print("QueueFullException:", e)
+    words: Queue[str] = LinkedQueue()
+    testOneQueue(words, ["north", "south", "east", "west"])
+    try:
+        words.dequeue()
+    except QueueEmptyException as e:
+        print("QueueEmptyException:", e)
+
+
 testReaders()
+testQueues()
