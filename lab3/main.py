@@ -516,6 +516,29 @@ class LinkedQueue(Queue[T]):
         return self.count == 0
 
 
+class StackQueue(Queue[T]):
+    def __init__(self):
+        self.inStack = []
+        self.outStack = []
+
+    def enqueue(self, item: T):
+        self.inStack.append(item)
+
+    def dequeue(self) -> T:
+        if self.isEmpty():
+            raise QueueEmptyException("the queue is empty")
+        if len(self.outStack) == 0:
+            while len(self.inStack) > 0:
+                self.outStack.append(self.inStack.pop())
+        return self.outStack.pop()
+
+    def size(self) -> int:
+        return len(self.inStack) + len(self.outStack)
+
+    def isEmpty(self) -> bool:
+        return self.size() == 0
+
+
 def testOneQueue(q, items):
     for item in items:
         q.enqueue(item)
@@ -545,6 +568,13 @@ def testQueues():
         words.dequeue()
     except QueueEmptyException as e:
         print("QueueEmptyException:", e)
+    stacks: Queue[str] = StackQueue()
+    testOneQueue(stacks, ["a", "b", "c"])
+    stacks.enqueue("d")
+    stacks.enqueue("e")
+    print(stacks.dequeue())
+    stacks.enqueue("f")
+    testOneQueue(stacks, [])
 
 
 testReaders()
