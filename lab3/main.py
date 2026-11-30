@@ -749,6 +749,62 @@ def testStation():
     express.serveCars()
 
 
+class StationFactory:
+    def __init__(self, loggers):
+        self.logger = loggers.create("StationFactory")
+        self.stationLog = loggers.create("Station")
+        self.fuelLog = loggers.create("Fuel")
+        self.dinnerLog = loggers.create("Dinner")
+
+    def create(self, name, line):
+        words = line.split()
+        if len(words) < 3:
+            raise ConfigException(f"station.{name} needs a fuel, a restaurant and a queue, I got only: {line}")
+        if words[0] == "ELECTRIC":
+            fuel = ElectricStation(self.fuelLog)
+        elif words[0] == "GAS":
+            fuel = GasStation(self.fuelLog)
+        else:
+            raise ConfigException(f"station.{name} has unknown fuel {words[0]}")
+        if words[1] == "PEOPLE":
+            dining = PeopleDinner(self.dinnerLog)
+        elif words[1] == "ROBOTS":
+            dining = RobotDinner(self.dinnerLog)
+        elif words[1] == "NONE":
+            dining = NoDining()
+        else:
+            raise ConfigException(f"station.{name} has unknown restaurant {words[1]}")
+        if words[2] == "circular":
+            if len(words) < 4:
+                raise ConfigException(f"station.{name} has a circular queue without a capacity")
+            if words[3].isdigit() == False or int(words[3]) == 0:
+                raise ConfigException(f"station.{name} has a bad capacity {words[3]}")
+            queue = CircularQueue(int(words[3]))
+        elif words[2] == "linked":
+            queue = LinkedQueue()
+        elif words[2] == "stacks":
+            queue = StackQueue()
+        else:
+            raise ConfigException(f"station.{name} has unknown queue type {words[2]}")
+        self.logger.info(f"Station {name} built: fuel {words[0]}, restaurant {words[1]}, queue {words[2]}")
+        return CarStation(name, queue, fuel, dining, self.stationLog)
+
+
+def testStationFactory():
+    print("StationFactory tests")
+    factory = StationFactory(LoggerFactory(Config()))
+    lines = ["ELECTRIC PEOPLE circular 8", "GAS NONE linked", "GAS ROBOTS stacks", "DIESEL ROBOTS linked",
+             "GAS PEOPLE teleport", "GAS ROBOTS circular", "GAS"]
+    number = 0
+    for line in lines:
+        number=number+1
+        try:
+            s = factory.create("test" + str(number), line)
+            print("built", s.name)
+        except ConfigException as e:
+            print("ConfigException:", e)
+
+
 testQueues()
-testServices()
 testStation()
+testStationFactory()
