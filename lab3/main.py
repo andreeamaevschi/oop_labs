@@ -681,5 +681,68 @@ def testServices():
     print("electric", Stats.electric, "gas", Stats.gas, "dining", Stats.dining)
 
 
+class CarStation:
+    def __init__(self, name, queue, fuel, dining, logger):
+        self.name = name
+        self.queue = queue
+        self.fuel = fuel
+        self.dining = dining
+        self.logger = logger
+
+    def canServe(self, car):
+        if self.fuel.accepts(car.type) == False:
+            return False
+        if car.isDining:
+            if self.dining == None:
+                return False
+            return self.dining.accepts(car.passengers)
+        return True
+
+    def isFull(self):
+        return self.queue.isFull()
+
+    def addCar(self, car):
+        self.queue.enqueue(car)
+        self.logger.trace(f"Car {car.id} added to the queue of station {self.name}")
+
+    def serveCars(self):
+        served = 0
+        while self.queue.isEmpty() == False:
+            car = self.queue.dequeue()
+            if car.isDining and self.dining != None:
+                self.dining.serveDinner(car)
+            else:
+                Stats.notDining += 1
+            if car.passengers == Passengers.PEOPLE:
+                Stats.people += 1
+            else:
+                Stats.robots += 1
+            self.fuel.refuel(car)
+            served = served + 1
+        Stats.served += served
+        if served > 0:
+            self.logger.info(f"Station {self.name} served {served} cars")
+        return served
+
+
+def testStation():
+    print("Station tests")
+    log = makeTestLogger("Station")
+    north = CarStation("north", CircularQueue(8), ElectricStation(log), PeopleDinner(log), log)
+    express = CarStation("express", LinkedQueue(), GasStation(log), None, log)
+    car1 = Car(1, CarType.ELECTRIC, Passengers.PEOPLE, True, 20)
+    car2 = Car(2, CarType.ELECTRIC, Passengers.ROBOTS, True, 30)
+    car3 = Car(3, CarType.GAS, Passengers.ROBOTS, False, 15)
+    car4 = Car(4, CarType.GAS, Passengers.PEOPLE, True, 40)
+    for car in [car1, car2, car3, car4]:
+        for s in [north, express]:
+            print(s.name, "can serve car", car.id, ":", s.canServe(car))
+            if s.canServe(car):
+                s.addCar(car)
+    north.serveCars()
+    express.serveCars()
+
+
 testQueues()
 testServices()
+testStation()
