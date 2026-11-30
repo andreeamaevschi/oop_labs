@@ -663,6 +663,14 @@ class RobotDinner(Dineable):
         self.logger.info(f"Serving dinner to robots in car {car.id}")
 
 
+class NoDining(Dineable):
+    def accepts(self, passengers):
+        return False
+
+    def serveDinner(self, car):
+        pass
+
+
 def testServices():
     print("Service tests")
     log = makeTestLogger("Service")
@@ -693,8 +701,6 @@ class CarStation:
         if self.fuel.accepts(car.type) == False:
             return False
         if car.isDining:
-            if self.dining == None:
-                return False
             return self.dining.accepts(car.passengers)
         return True
 
@@ -709,7 +715,7 @@ class CarStation:
         served = 0
         while self.queue.isEmpty() == False:
             car = self.queue.dequeue()
-            if car.isDining and self.dining != None:
+            if car.isDining:
                 self.dining.serveDinner(car)
             else:
                 Stats.notDining += 1
@@ -729,7 +735,7 @@ def testStation():
     print("Station tests")
     log = makeTestLogger("Station")
     north = CarStation("north", CircularQueue(8), ElectricStation(log), PeopleDinner(log), log)
-    express = CarStation("express", LinkedQueue(), GasStation(log), None, log)
+    express = CarStation("express", LinkedQueue(), GasStation(log), NoDining(), log)
     car1 = Car(1, CarType.ELECTRIC, Passengers.PEOPLE, True, 20)
     car2 = Car(2, CarType.ELECTRIC, Passengers.ROBOTS, True, 30)
     car3 = Car(3, CarType.GAS, Passengers.ROBOTS, False, 15)
