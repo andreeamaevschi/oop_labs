@@ -805,6 +805,63 @@ def testStationFactory():
             print("ConfigException:", e)
 
 
+class NoStationException(Exception):
+    pass
+
+
+class Dispatcher:
+    def __init__(self, stations, serveEvery, logger):
+        self.stations = stations
+        self.serveEvery = serveEvery
+        self.logger = logger
+        self.count = 0
+
+    def dispatch(self, car):
+        self.count = self.count + 1
+        placed = False
+        i = 0
+        while i < len(self.stations) and placed == False:
+            s = self.stations[i]
+            if s.canServe(car):
+                if s.isFull():
+                    self.logger.warn(f"Station {s.name} is full, trying the next one for car {car.id}")
+                else:
+                    s.addCar(car)
+                    placed = True
+            i = i + 1
+        if self.count % self.serveEvery == 0:
+            self.serveAll()
+        if placed == False:
+            raise NoStationException(f"No station for {car}")
+
+    def serveAll(self):
+        for s in self.stations:
+            s.serveCars()
+
+    def finish(self):
+        self.serveAll()
+
+
+def testDispatcher():
+    print("Dispatcher tests")
+    loggers = LoggerFactory(Config())
+    factory = StationFactory(loggers)
+    stations = [factory.create("tiny", "GAS NONE circular 1"), factory.create("north", "ELECTRIC PEOPLE linked")]
+    dispatcher = Dispatcher(stations, 3, loggers.create("Dispatcher"))
+    cars = [Car(1, CarType.GAS, Passengers.PEOPLE, False, 20),
+            Car(2, CarType.GAS, Passengers.ROBOTS, False, 30),
+            Car(3, CarType.ELECTRIC, Passengers.PEOPLE, True, 15),
+            Car(4, CarType.ELECTRIC, Passengers.ROBOTS, True, 40),
+            Car(5, CarType.GAS, Passengers.ROBOTS, False, 25)]
+    for car in cars:
+        try:
+            dispatcher.dispatch(car)
+        except NoStationException as e:
+            print("NoStationException:", e)
+    dispatcher.finish()
+
+
 testQueues()
 testStation()
 testStationFactory()
+testDispatcher()
