@@ -889,18 +889,25 @@ def run(configPath):
         if every.isdigit() == False or int(every) == 0:
             raise ConfigException(f"serve.every = {every} must be a number bigger than 0")
         serveEvery = int(every)
-        mainLog = loggers.create("Main")
-        stationFactory = StationFactory(loggers)
-        stations = []
-        for key in config.keys():
-            if key.startswith("station."):
-                name = key.replace("station.", "", 1)
-                stations.append(stationFactory.create(name, config[key]))
     except FileNotFoundError:
         print(f"ERROR: the config file {configPath} does not exist")
         sys.exit(1)
     except ConfigException as e:
         print(f"ERROR: bad config, {e}")
+        sys.exit(1)
+
+    mainLog = loggers.create("Main")
+    stationFactory = StationFactory(loggers)
+    stations = []
+    for key in config.keys():
+        if key.startswith("station."):
+            name = key.replace("station.", "", 1)
+            try:
+                stations.append(stationFactory.create(name, config[key]))
+            except ConfigException as e:
+                mainLog.error(f"Broken station line, I skip this station: {e}")
+    if len(stations) == 0:
+        mainLog.error("There is no good station in the config, nothing to do")
         sys.exit(1)
 
     if inputPath.endswith(".json"):
