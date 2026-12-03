@@ -1,4 +1,5 @@
 import sys
+import os
 import json
 import random
 from abc import ABC, abstractmethod
@@ -876,6 +877,27 @@ def printStats(reader, unserved):
     mine["SERVED"] = Stats.served
     mine["UNSERVED"] = unserved
     print(json.dumps(mine, indent=4))
+    compareStats(mine)
+
+
+def compareStats(mine):
+    if os.path.exists("stats.json") == False:
+        print("There is no stats.json here, nothing to compare with")
+        return
+    f = open("stats.json")
+    expected = json.load(f)
+    f.close()
+    different = 0
+    for key in expected:
+        if key == "SEED":
+            continue
+        if mine[key] != expected[key]:
+            different = different + 1
+            print(f"{key} is different: mine {mine[key]}, stats.json {expected[key]}")
+    if different == 0:
+        print("My stats match stats.json")
+    else:
+        print(f"{different} numbers do not match stats.json")
 
 
 def run(configPath):
